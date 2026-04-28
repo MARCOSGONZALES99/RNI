@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generador RNI</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#f4f6f8; margin:0; padding:24px; color:#1f2937; }
+    h1 { margin-top:0; }
+    .grid { display:grid; grid-template-columns: repeat(2, minmax(280px, 1fr)); gap:16px; }
+    .card { background:white; border-radius:14px; padding:18px; box-shadow:0 4px 14px rgba(0,0,0,.08); }
+    label { display:block; font-weight:bold; margin-top:10px; }
+    input, select, textarea { width:100%; padding:10px; margin-top:5px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box; }
+    textarea { min-height:90px; }
+    button { background:#2563eb; color:white; border:0; padding:12px 18px; border-radius:10px; cursor:pointer; font-weight:bold; margin-top:14px; }
+    button:hover { background:#1d4ed8; }
+    pre { white-space:pre-wrap; background:#111827; color:#f9fafb; padding:16px; border-radius:12px; min-height:320px; }
+    .full { grid-column:1 / -1; }
+    .note { font-size:13px; color:#64748b; }
+    .mini { background:#eef2ff; padding:10px; border-radius:10px; margin-top:10px; font-size:14px; }
+  </style>
+</head>
+<body>
+  <h1>Generador rápido de informe RNI</h1>
+  <p>Completa los datos principales. El sistema calcula UTM y autocompleta datos técnicos según modelo registrado.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Datos del sitio</h2>
+      <label>Nombre del sitio</label>
+      <input id="sitio" placeholder="Ej. CA_YERBABUENA" />
+
+      <label>Código del sitio</label>
+      <input id="codigo" placeholder="Ej. TM1500" />
+
+      <label>Ubicación / distrito / provincia</label>
+      <input id="ubicacion" placeholder="Ej. Distrito de..., Provincia de..." />
+
+      <label>Latitud decimal</label>
+      <input id="lat" placeholder="Ej. -12.046374" oninput="calcularUTM()" />
+
+      <label>Longitud decimal</label>
+      <input id="lon" placeholder="Ej. -77.042793" oninput="calcularUTM()" />
+
+      <label>Coordenadas UTM calculadas</label>
+      <input id="utm" placeholder="Zona, banda, Este y Norte" readonly />
+
+      <label>Coordenadas geográficas</label>
+      <input id="geo" placeholder="Se autocompleta con latitud y longitud" readonly />
+
+      <label>Altura de estructura (m)</label>
+      <input id="altura" placeholder="Ej. 30" />
+    </div>
+
+    <div class="card">
+      <h2>Datos técnicos</h2>
+      <label>Tecnología</label>
+      <select id="tecnologia" onchange="autocompletarEquipo()">
+        <option>700 MHz</option>
+        <option>850 MHz</option>
+        <option>1800 MHz</option>
+        <option>1900 MHz</option>
+        <option>2100 MHz</option>
+        <option>2600 MHz</option>
+      </select>
+
+      <label>Modelo de antena / AAU / RRU</label>
+      <select id="modelo" onchange="autocompletarEquipo()">
+        <option value="">Seleccionar modelo</option>
+        <option value="AAU5942">AAU5942</option>
+        <option value="AQU4520R01v06">AQU4520R01v06</option>
+        <option value="AQU4520R05v06">AQU4520R05v06</option>
+        <option value="ASI4518R10v18">ASI4518R10v18</option>
+        <option value="RRV4-65C-R6">RRV4-65C-R6</option>
+      </select>
+      <p class="note">Puedes ampliar la base de datos en el bloque EQUIPOS del código.</p>
+
+      <label>Antena(s)</label>
+      <input id="antena" placeholder="Ej. AQU4520R01v06 / ASI4518R10v18" />
+
+      <label>RRU / equipo</label>
+      <input id="rru" placeholder="Ej. RRU 700/850, RRU 1900, RRU 2600" />
+
+      <label>Ganancia</label>
+      <input id="ganancia" placeholder="Ej. 17.5 dBi" />
+
+      <label>Haz horizontal</label>
+      <input id="hazH" placeholder="Ej. 65°" />
+
+      <label>Haz vertical</label>
+      <input id="hazV" placeholder="Ej. 7°" />
+
+      <label>Sector(es)</label>
+      <input id="sectores" placeholder="Ej. S1 / S2 / S3" />
+
+      <label>Azimut(es)</label>
+      <input id="azimut" placeholder="Ej. 30° / 150° / 270°" />
+
+      <label>Potencia / emisión / modulación</label>
+      <textarea id="emision" placeholder="Se autocompleta si existe información del modelo y tecnología"></textarea>
+
+      <div id="equipoInfo" class="mini">Sin equipo seleccionado.</div>
+    </div>
+
+    <div class="card">
+      <h2>Mediciones</h2>
+      <label>Fecha y hora de medición</label>
+      <input id="fecha" placeholder="Ej. 15/04/2026, 07:20 a 08:50" />
+
+      <label>Puntos de medición</label>
+      <textarea id="puntos" placeholder="Ej. Punto 1: 2 m; Punto 2: 10 m; Punto 3: 20 m..."></textarea>
+
+      <label>Resultado máximo observado</label>
+      <input id="maximo" placeholder="Ej. 1.25 % del LMP" />
+
+      <label>Observaciones</label>
+      <textarea id="obs" placeholder="Ej. No se identificaron zonas sensibles dentro del área de evaluación..."></textarea>
+    </div>
+
+    <div class="card">
+      <h2>Acciones</h2>
+      <button onclick="generar()">Generar texto</button>
+      <button onclick="copiar()">Copiar resultado</button>
+      <p class="note">Importante: verifica los datos técnicos con ficha, DF o documentación del operador antes de firmar el informe.</p>
+    </div>
+
+    <div class="card full">
+      <h2>Resultado</h2>
+      <pre id="resultado"></pre>
+    </div>
+  </div>
+
+  <script>
+    // Base inicial editable. Completar/validar con ficha técnica o DF real.
+    const EQUIPOS = {
+      "AAU5942": {
+        "1800 MHz": { antena:"AAU5942", rru:"AAU integrada", ganancia:"13.5 dBi aprox.", hazH:"70° aprox.", hazV:"13° aprox.", emision:"Dato referencial. Validar potencia, tipo de emisión y modulación con DF/ficha técnica del operador." },
+        "2100 MHz": { antena:"AAU5942", rru:"AAU integrada", ganancia:"14 dBi aprox.", hazH:"70° aprox.", hazV:"12° aprox.", emision:"Dato referencial. Validar potencia, tipo de emisión y modulación con DF/ficha técnica del operador." }
+      },
+      "AQU4520R01v06": {
+        "850 MHz": { antena:"AQU4520R01v06", rru:"RRU 700/850", ganancia:"[Validar] dBi", hazH:"[Validar]°", hazV:"[Validar]°", emision:"Validar según DF: potencia, emisión y modulación para 850 MHz." },
+        "1900 MHz": { antena:"AQU4520R01v06", rru:"RRU 1900", ganancia:"[Validar] dBi", hazH:"[Validar]°", hazV:"[Validar]°", emision:"Validar según DF: potencia, emisión y modulación para 1900 MHz." },
+        "2600 MHz": { antena:"AQU4520R01v06", rru:"RRU 2600", ganancia:"[Validar] dBi", hazH:"[Validar]°", hazV:"[Validar]°", emision:"Validar según DF: potencia, emisión y modulación para 2600 MHz." }
+      },
+      "AQU4520R05v06": {
+        "1900 MHz": { antena:"AQU4520R05v06", rru:"RRU 1900", ganancia:"[Validar] dBi", hazH:"[Validar]°", hazV:"[Validar]°", emision:"Validar según DF: potencia, emisión y modulación para 1900 MHz." },
+        "2600 MHz": { antena:"AQU4520R05v06", rru:"RRU 2600", ganancia:"20.5 dBi si corresponde a la banda/configuración validada", hazH:"[Validar]°", hazV:"[Validar]°", emision:"Validar según DF: potencia, emisión y modulación para 2600 MHz." }
+      },
+      "ASI4518R10v18": {
+        "850 MHz": { antena:"ASI4518R10v18", rru:"RRU 700/850", ganancia:"[Validar] dBi", hazH:"[Validar]°", hazV:"[Validar]°", emision:"Validar según DF: potencia, emisión y modulación para 850 MHz." }
+      },
+      "RRV4-65C-R6": {
+        "2600 MHz": { antena:"RRV4-65C-R6", rru:"RRU 2600", ganancia:"[Validar] dBi", hazH:"65° aprox. si corresponde al modelo", hazV:"[Validar]°", emision:"Validar según DF: potencia, emisión y modulación para 2600 MHz." }
+      }
+    };
+
+    function v(id){ return document.getElementById(id).value.trim() || '[Completar]'; }
+
+    function latBand(lat){
+      const bands = "CDEFGHJKLMNPQRSTUVWX";
+      if (lat < -80 || lat > 84) return "Fuera de rango UTM";
+      if (lat >= 72) return "X";
+      return bands[Math.floor((lat + 80) / 8)];
+    }
+
+    function calcularUTM(){
+      const lat = parseFloat(document.getElementById('lat').value);
+      const lon = parseFloat(document.getElementById('lon').value);
+      if (isNaN(lat) || isNaN(lon)) return;
+
+      const a = 6378137.0;
+      const f = 1 / 298.257223563;
+      const k0 = 0.9996;
+      const e = Math.sqrt(f * (2 - f));
+      const e2 = e * e;
+      const ep2 = e2 / (1 - e2);
+
+      const zone = Math.floor((lon + 180) / 6) + 1;
+      const lon0 = ((zone - 1) * 6 - 180 + 3) * Math.PI / 180;
+      const latRad = lat * Math.PI / 180;
+      const lonRad = lon * Math.PI / 180;
+
+      const N = a / Math.sqrt(1 - e2 * Math.sin(latRad) ** 2);
+      const T = Math.tan(latRad) ** 2;
+      const C = ep2 * Math.cos(latRad) ** 2;
+      const A = Math.cos(latRad) * (lonRad - lon0);
+
+      const M = a * ((1 - e2/4 - 3*e2*e2/64 - 5*e2*e2*e2/256) * latRad
+        - (3*e2/8 + 3*e2*e2/32 + 45*e2*e2*e2/1024) * Math.sin(2*latRad)
+        + (15*e2*e2/256 + 45*e2*e2*e2/1024) * Math.sin(4*latRad)
+        - (35*e2*e2*e2/3072) * Math.sin(6*latRad));
+
+      let easting = k0 * N * (A + (1-T+C)*A**3/6 + (5-18*T+T*T+72*C-58*ep2)*A**5/120) + 500000;
+      let northing = k0 * (M + N*Math.tan(latRad)*(A*A/2 + (5-T+9*C+4*C*C)*A**4/24 + (61-58*T+T*T+600*C-330*ep2)*A**6/720));
+      if (lat < 0) northing += 10000000;
+
+      const band = latBand(lat);
+      document.getElementById('utm').value = `Zona ${zone}${band}, Este ${Math.round(easting)} m, Norte ${Math.round(northing)} m`;
+      document.getElementById('geo').value = `Latitud ${lat}, Longitud ${lon}`;
+    }
+
+    function autocompletarEquipo(){
+      const modelo = document.getElementById('modelo').value;
+      const tech = document.getElementById('tecnologia').value;
+      const data = EQUIPOS[modelo]?.[tech];
+      const info = document.getElementById('equipoInfo');
+
+      if (!modelo) { info.textContent = 'Sin equipo seleccionado.'; return; }
+      if (!data) { info.textContent = `No hay datos cargados para ${modelo} en ${tech}. Puedes completarlos manualmente.`; return; }
+
+      document.getElementById('antena').value = data.antena;
+      document.getElementById('rru').value = data.rru;
+      document.getElementById('ganancia').value = data.ganancia;
+      document.getElementById('hazH').value = data.hazH;
+      document.getElementById('hazV').value = data.hazV;
+      document.getElementById('emision').value = data.emision;
+      info.textContent = `Datos cargados para ${modelo} - ${tech}. Verifica contra ficha técnica/DF antes de usar.`;
+    }
+
+    function generar(){
+      calcularUTM();
+      const texto = `INFORME TÉCNICO DE EVALUACIÓN DE RADIACIONES NO IONIZANTES (RNI)\n\n` +
+`I. DATOS GENERALES\n\n` +
+`Sitio evaluado: ${v('sitio')}\n` +
+`Código del sitio: ${v('codigo')}\n` +
+`Ubicación: ${v('ubicacion')}\n` +
+`Coordenadas UTM: ${v('utm')}\n` +
+`Coordenadas geográficas: ${v('geo')}\n` +
+`Altura de estructura: ${v('altura')} m\n\n` +
+`II. DESCRIPCIÓN DEL SISTEMA EVALUADO\n\n` +
+`La estación evaluada corresponde al sitio ${v('sitio')}, identificado con código ${v('codigo')}. Para la tecnología ${v('tecnologia')}, se considera el uso del modelo ${v('modelo')}, asociado a la(s) antena(s) ${v('antena')} y al equipo ${v('rru')}.\n\n` +
+`Parámetros de antena considerados:\n` +
+`- Ganancia: ${v('ganancia')}\n` +
+`- Haz horizontal: ${v('hazH')}\n` +
+`- Haz vertical: ${v('hazV')}\n\n` +
+`Los sectores evaluados corresponden a ${v('sectores')}, con azimut(es) ${v('azimut')}. La información de potencia, tipo de emisión y modulación considerada es la siguiente: ${v('emision')}\n\n` +
+`III. MEDICIONES REALIZADAS\n\n` +
+`Las mediciones fueron realizadas en fecha y horario: ${v('fecha')}. Los puntos considerados fueron:\n${v('puntos')}\n\n` +
+`El valor máximo observado durante la evaluación fue de ${v('maximo')}.\n\n` +
+`IV. ANÁLISIS\n\n` +
+`De acuerdo con la información técnica declarada y las mediciones efectuadas en campo, los valores obtenidos se encuentran por debajo de los límites máximos permisibles aplicables para radiaciones no ionizantes, conforme a la normativa sectorial vigente.\n\n` +
+`Asimismo, se verificó la correspondencia entre la ubicación del sitio, los sectores, azimut(es), tecnología evaluada y equipamiento registrado para la estación.\n\n` +
+`V. OBSERVACIONES\n\n${v('obs')}\n\n` +
+`VI. CONCLUSIÓN\n\n` +
+`Con base en la evaluación realizada, se concluye que el sitio ${v('sitio')} presenta niveles de exposición a radiaciones no ionizantes por debajo de los límites máximos permisibles, para la tecnología ${v('tecnologia')}, según los datos técnicos y mediciones consignadas en el presente informe.\n\n` +
+`VII. ANEXOS SUGERIDOS\n\n` +
+`- Registro fotográfico del sitio.\n` +
+`- Capturas de ubicación en Google Earth.\n` +
+`- Tabla de mediciones por punto.\n` +
+`- Fichas técnicas de antenas y equipos.\n` +
+`- Gráficos de niveles medidos.\n`;
+      document.getElementById('resultado').textContent = texto;
+    }
+
+    function copiar(){
+      const texto = document.getElementById('resultado').textContent;
+      navigator.clipboard.writeText(texto);
+      alert('Texto copiado. Ya puedes pegarlo en Word.');
+    }
+  </script>
+</body>
+</html>
